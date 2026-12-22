@@ -1,0 +1,62 @@
+# Numerical tissue phantoms for 1H-MRS (3 T).
+# Concentrations are *representative literature-plausible* values in mM, not
+# patient data. Sources (verify exact numbers before clinical-style use):
+#  - Govindaraju V, Young K, Maudsley AA. NMR Biomed 2000;13:129-153
+#    (chemical shifts, J couplings; also cited in the FSL-MRS paper).
+#  - Healthy brain: de Graaf, "In Vivo NMR Spectroscopy" (2019); Kreis et al.
+#  - Glioma: Howe FA et al. Magn Reson Med 2003;49:223-232; Law M et al.
+#    AJNR 2003;24:1943 (NAA down, Cho up, lactate/lipid present).
+#  - Ischemia: Graham GD et al. Stroke 1992/1993; Barker PB et al. Radiology 1994
+#    (lactate up, NAA reduced, Cho normal-to-low).
+# Relaxation times are approximate 3 T values (Mlynarik 2001; Gasparovic 2018;
+# de Graaf 2006), identical across tissues for simplicity.
+
+tissues:
+  healthy:
+    name: Healthy Brain
+    concentrations_mM: {NAA: 10.0, Cr: 8.0, Cho: 2.0, mI: 6.0, Lac: 0.0}
+  glioma:
+    name: High-Grade Glioma
+    concentrations_mM: {NAA: 2.0, Cr: 5.0, Cho: 5.0, mI: 3.0, Lac: 6.0}
+  ischemia:
+    name: Acute Ischemia
+    concentrations_mM: {NAA: 6.0, Cr: 7.0, Cho: 1.8, mI: 5.0, Lac: 8.0}
+
+# multiplicity in {singlet, doublet, triplet, quartet}
+metabolites:
+  NAA:
+    full_name: N-acetylaspartate
+    t1_s: 1.35
+    t2_s: 0.28
+    groups:
+      - {label: CH3,       shift_ppm: 2.01, multiplicity: singlet, j_hz: 0.0,  n_protons: 3}
+      - {label: CH2a,      shift_ppm: 2.49, multiplicity: doublet, j_hz: 15.6, n_protons: 1}
+      - {label: CH2b,      shift_ppm: 2.67, multiplicity: doublet, j_hz: 15.6, n_protons: 1}
+  Cr:
+    full_name: Creatine (+PCr)
+    t1_s: 1.20
+    t2_s: 0.16
+    groups:
+      - {label: CH3,       shift_ppm: 3.03, multiplicity: singlet, j_hz: 0.0, n_protons: 3}
+      - {label: CH2,       shift_ppm: 3.93, multiplicity: singlet, j_hz: 0.0, n_protons: 2}
+  Cho:
+    full_name: Choline-containing compounds
+    t1_s: 1.10
+    t2_s: 0.20
+    groups:
+      - {label: N(CH3)3,   shift_ppm: 3.20, multiplicity: singlet, j_hz: 0.0, n_protons: 9}
+  mI:
+    full_name: myo-Inositol
+    t1_s: 1.10
+    t2_s: 0.18
+    groups:
+      - {label: H1/H3,     shift_ppm: 3.52, multiplicity: doublet, j_hz: 9.9, n_protons: 2}
+      - {label: H4/H6,     shift_ppm: 3.61, multiplicity: triplet, j_hz: 9.0, n_protons: 2}
+      - {label: H2,        shift_ppm: 4.05, multiplicity: triplet, j_hz: 2.9, n_protons: 1}
+  Lac:
+    full_name: Lactate
+    t1_s: 1.50
+    t2_s: 0.15
+    groups:
+      - {label: CH3,       shift_ppm: 1.31, multiplicity: doublet, j_hz: 6.9, n_protons: 3}
+      - {label: CH,        shift_ppm: 4.11, multiplicity: quartet, j_hz: 6.9, n_protons: 1}

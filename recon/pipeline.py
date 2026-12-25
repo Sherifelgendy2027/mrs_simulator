@@ -104,7 +104,8 @@ def pick_peaks(ppm: np.ndarray, real_spec: np.ndarray, noise: float, tissue: Tis
                max_label_dist_ppm: float = 0.08) -> list[Peak]:
     """Find peaks above threshold and label with the nearest known proton group."""
     thr = max(config.PEAK_MIN_SNR * noise, config.PEAK_MIN_FRACTION * real_spec.max())
-    idx, _ = find_peaks(real_spec, height=thr, prominence=thr)
+    # search both signs so inverted (J-modulated) peaks are found too
+    idx = np.concatenate([find_peaks(s, height=thr, prominence=thr)[0] for s in (real_spec, -real_spec)])
     mets = tissue.metabolites if tissue is not None else load_metabolites()
     known = [(g.shift_ppm, f"{m.name} {g.label}") for m in mets.values() for g in m.groups]
     peaks = []
@@ -115,7 +116,7 @@ def pick_peaks(ppm: np.ndarray, real_spec: np.ndarray, noise: float, tissue: Tis
 
 
 def reconstruct(result: FIDResult, tissue: Tissue | None = None,
-                ref_ppm: float = config.WATER_PPM, baseline: bool = True) -> MRSResult:
+                ref_ppm: float = config.WATER_PPM, baseline: bool = False) -> MRSResult:
     """Full reconstruction: FFT, ppm axis, phase, ALS baseline, peaks, areas, SNR."""
     meta = result.metadata
     spec = fid_to_spectrum(result.fid)

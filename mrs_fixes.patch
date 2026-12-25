@@ -1,0 +1,102 @@
+diff --git a/phantom/phantoms.yaml b/phantom/phantoms.yaml
+index 5c9de42..3c27230 100644
+--- a/phantom/phantoms.yaml
++++ b/phantom/phantoms.yaml
+@@ -52,6 +52,7 @@ metabolites:
+     groups:
+       - {label: H1/H3,     shift_ppm: 3.52, multiplicity: doublet, j_hz: 9.9, n_protons: 2}
+       - {label: H4/H6,     shift_ppm: 3.61, multiplicity: triplet, j_hz: 9.0, n_protons: 2}
++      - {label: H5,        shift_ppm: 3.27, multiplicity: triplet, j_hz: 9.0, n_protons: 1}
+       - {label: H2,        shift_ppm: 4.05, multiplicity: triplet, j_hz: 2.9, n_protons: 1}
+   Lac:
+     full_name: Lactate
+diff --git a/recon/pipeline.py b/recon/pipeline.py
+index 13bc399..feae78d 100644
+--- a/recon/pipeline.py
++++ b/recon/pipeline.py
+@@ -104,7 +104,8 @@ def pick_peaks(ppm: np.ndarray, real_spec: np.ndarray, noise: float, tissue: Tis
+                max_label_dist_ppm: float = 0.08) -> list[Peak]:
+     """Find peaks above threshold and label with the nearest known proton group."""
+     thr = max(config.PEAK_MIN_SNR * noise, config.PEAK_MIN_FRACTION * real_spec.max())
+-    idx, _ = find_peaks(real_spec, height=thr, prominence=thr)
++    # search both signs so inverted (J-modulated) peaks are found too
++    idx = np.concatenate([find_peaks(s, height=thr, prominence=thr)[0] for s in (real_spec, -real_spec)])
+     mets = tissue.metabolites if tissue is not None else load_metabolites()
+     known = [(g.shift_ppm, f"{m.name} {g.label}") for m in mets.values() for g in m.groups]
+     peaks = []
+@@ -115,7 +116,7 @@ def pick_peaks(ppm: np.ndarray, real_spec: np.ndarray, noise: float, tissue: Tis
+ 
+ 
+ def reconstruct(result: FIDResult, tissue: Tissue | None = None,
+-                ref_ppm: float = config.WATER_PPM, baseline: bool = True) -> MRSResult:
++                ref_ppm: float = config.WATER_PPM, baseline: bool = False) -> MRSResult:
+     """Full reconstruction: FFT, ppm axis, phase, ALS baseline, peaks, areas, SNR."""
+     meta = result.metadata
+     spec = fid_to_spectrum(result.fid)
+diff --git a/sequence/b0.py b/sequence/b0.py
+index ba8932d..b4135a3 100644
+--- a/sequence/b0.py
++++ b/sequence/b0.py
+@@ -16,6 +16,17 @@ class B0Inhomogeneity:
+     fwhm_hz: float = config.DEFAULT_T2STAR_FWHM_HZ
+     distribution: str = "gaussian"
+ 
++    def envelope(self, t: np.ndarray) -> np.ndarray:
++        """Exact dephasing envelope (Fourier transform of the offset distribution)."""
++        if self.fwhm_hz < 0:
++            raise ValueError("fwhm_hz must be >= 0")
++        if self.distribution == "gaussian":
++            sigma = self.fwhm_hz * _FWHM_TO_SIGMA
++            return np.exp(-2.0 * (np.pi * sigma * t) ** 2)
++        if self.distribution == "lorentzian":
++            return np.exp(-np.pi * self.fwhm_hz * t)
++        raise ValueError(f"unknown distribution {self.distribution!r}")
++
+     def sample(self, n: int, rng: np.random.Generator) -> np.ndarray:
+         """Draw ``n`` off-resonance offsets [Hz]."""
+         if self.fwhm_hz < 0:
+diff --git a/sim/engine.py b/sim/engine.py
+index bb920c0..da93a2e 100644
+--- a/sim/engine.py
++++ b/sim/engine.py
+@@ -70,20 +70,20 @@ def simulate(phantom: Tissue, sequence: Sequence,
+     t = time_axis(n)
+     f0 = larmor_mhz()
+ 
+-    offsets = B0Inhomogeneity(t2star_fwhm_hz, b0_distribution).sample(n_mc, rng)
+-    # line-independent T2* envelope: ensemble average of dephasing
+-    envelope = np.exp(2j * np.pi * offsets[:, None] * t[None, :]).mean(axis=0)
++    envelope = B0Inhomogeneity(t2star_fwhm_hz, b0_distribution).envelope(t)
+ 
+     fid = np.zeros(n, dtype=complex)
+     tj = sequence.j_evolution_time()
+     for met, conc in phantom.components():
+         amp_met = conc * sequence.amplitude_factor(met.t1_s, met.t2_s)
+         for g in met.groups:
+-            amp = amp_met * g.n_protons * j_modulation(g, tj)
++            amp = amp_met * g.n_protons
+             line_off, line_w = multiplet_lines(g)
+             base_hz = (g.shift_ppm - config.WATER_PPM) * f0
+             for lo, lw in zip(line_off, line_w):
+-                fid += bloch.free_precession(amp * lw, base_hz + lo, t, met.t2_s)
++                # J is not refocused by the 180s: each line carries its own echo phase
++                a_line = amp * lw * np.exp(2j * np.pi * lo * tj)
++                fid += bloch.free_precession(a_line, base_hz + lo, t, met.t2_s)
+     fid *= envelope
+     fid *= np.exp(1j * receiver_phase_rad)
+ 
+diff --git a/tests/test_recon.py b/tests/test_recon.py
+index f36d709..4efa424 100644
+--- a/tests/test_recon.py
++++ b/tests/test_recon.py
+@@ -87,3 +87,10 @@ def test_table_rows_and_truth():
+     assert [r[0] for r in rows] == list(config.INTEGRATION_WINDOWS)
+     assert res.truth["Cho"] == 5.0
+     assert abs(dict((r[0], r[4]) for r in rows)["Cr"] - 1.0) < 1e-9
++
++
++def test_lactate_is_inverted_at_te_144ms():
++    t = load_phantom("ischemia")
++    res = reconstruct(simulate(t, PRESS(te=0.144)), t)
++    assert res.areas["Lac"] < 0
++    assert any(p.label == "Lac CH3" and p.height < 0 for p in res.peaks)

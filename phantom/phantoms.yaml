@@ -52,6 +52,7 @@ metabolites:
     groups:
       - {label: H1/H3,     shift_ppm: 3.52, multiplicity: doublet, j_hz: 9.9, n_protons: 2}
       - {label: H4/H6,     shift_ppm: 3.61, multiplicity: triplet, j_hz: 9.0, n_protons: 2}
+      - {label: H5,        shift_ppm: 3.27, multiplicity: triplet, j_hz: 9.0, n_protons: 1}
       - {label: H2,        shift_ppm: 4.05, multiplicity: triplet, j_hz: 2.9, n_protons: 1}
   Lac:
     full_name: Lactate

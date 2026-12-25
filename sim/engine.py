@@ -70,20 +70,20 @@ def simulate(phantom: Tissue, sequence: Sequence,
     t = time_axis(n)
     f0 = larmor_mhz()
 
-    offsets = B0Inhomogeneity(t2star_fwhm_hz, b0_distribution).sample(n_mc, rng)
-    # line-independent T2* envelope: ensemble average of dephasing
-    envelope = np.exp(2j * np.pi * offsets[:, None] * t[None, :]).mean(axis=0)
+    envelope = B0Inhomogeneity(t2star_fwhm_hz, b0_distribution).envelope(t)
 
     fid = np.zeros(n, dtype=complex)
     tj = sequence.j_evolution_time()
     for met, conc in phantom.components():
         amp_met = conc * sequence.amplitude_factor(met.t1_s, met.t2_s)
         for g in met.groups:
-            amp = amp_met * g.n_protons * j_modulation(g, tj)
+            amp = amp_met * g.n_protons
             line_off, line_w = multiplet_lines(g)
             base_hz = (g.shift_ppm - config.WATER_PPM) * f0
             for lo, lw in zip(line_off, line_w):
-                fid += bloch.free_precession(amp * lw, base_hz + lo, t, met.t2_s)
+                # J is not refocused by the 180s: each line carries its own echo phase
+                a_line = amp * lw * np.exp(2j * np.pi * lo * tj)
+                fid += bloch.free_precession(a_line, base_hz + lo, t, met.t2_s)
     fid *= envelope
     fid *= np.exp(1j * receiver_phase_rad)
 

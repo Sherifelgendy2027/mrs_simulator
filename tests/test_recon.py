@@ -87,3 +87,10 @@ def test_table_rows_and_truth():
     assert [r[0] for r in rows] == list(config.INTEGRATION_WINDOWS)
     assert res.truth["Cho"] == 5.0
     assert abs(dict((r[0], r[4]) for r in rows)["Cr"] - 1.0) < 1e-9
+
+
+def test_lactate_is_inverted_at_te_144ms():
+    t = load_phantom("ischemia")
+    res = reconstruct(simulate(t, PRESS(te=0.144)), t)
+    assert res.areas["Lac"] < 0
+    assert any(p.label == "Lac CH3" and p.height < 0 for p in res.peaks)
